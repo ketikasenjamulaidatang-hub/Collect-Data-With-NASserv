@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.assertDoesNotExist
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToNode
@@ -16,6 +18,7 @@ import com.example.data.model.TechnicianProfile
 import com.example.data.nas.CasaOsService
 import com.example.data.preferences.ThemePreference
 import com.example.ui.screens.AdminPanelScreen
+import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.PhotoHistoryScreen
 import com.example.ui.screens.TechnicianDashboardScreen
 import com.example.ui.theme.FtthCollectorTheme
@@ -43,6 +46,28 @@ class ExampleRobolectricTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val appName = context.getString(R.string.app_name)
         assertTrue("Expected non-blank app_name", appName.isNotBlank())
+    }
+
+    @Test
+    fun `login screen starts empty and hides nas setup`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = LocalFtthStore(context)
+
+        composeTestRule.setContent {
+            FtthCollectorTheme(darkTheme = false) {
+                AuthScreen(
+                    store = store,
+                    themePreference = ThemePreference.LIGHT,
+                    onSelectThemePreference = {},
+                    onLoginSuccess = {}
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithTag("login_username_input").assertTextEquals("")
+        composeTestRule.onNodeWithTag("login_password_input").assertTextEquals("")
+        composeTestRule.onNodeWithText("Atur Server CasaOS NAS").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Server CasaOS Terkonfigurasi").assertDoesNotExist()
     }
 
     @Test

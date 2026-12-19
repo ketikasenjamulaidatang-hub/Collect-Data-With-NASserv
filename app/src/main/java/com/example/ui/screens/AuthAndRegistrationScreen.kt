@@ -24,9 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.rounded.BrightnessAuto
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
@@ -39,7 +37,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -65,22 +62,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.LocalFtthStore
-import com.example.data.model.CasaOsConfig
 import com.example.data.model.TechnicianProfile
 import com.example.data.preferences.ThemePreference
 import com.example.ui.components.nextCycle
-import com.example.ui.theme.LocalFtthSemanticColors
 
 @Composable
 fun AuthScreen(
     store: LocalFtthStore,
-    casaOsConfig: CasaOsConfig,
     themePreference: ThemePreference,
     onSelectThemePreference: (ThemePreference) -> Unit,
-    onOpenCasaOsSetup: () -> Unit,
     onLoginSuccess: (TechnicianProfile) -> Unit
 ) {
-    val semantic = LocalFtthSemanticColors.current
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
@@ -298,31 +290,6 @@ fun AuthScreen(
                             Text(
                                 text = "Masuk",
                                 fontWeight = FontWeight.Bold
-                            )
-                        }
-
-                        OutlinedButton(
-                            onClick = onOpenCasaOsSetup,
-                            shape = RoundedCornerShape(50.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("login_casaos_setup_button")
-                        ) {
-                            Icon(
-                                imageVector = if (casaOsConfig.isConfigured) Icons.Rounded.CheckCircle else Icons.Rounded.Dns,
-                                contentDescription = null,
-                                tint = if (casaOsConfig.isConfigured) semantic.success else MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = if (casaOsConfig.isConfigured) {
-                                    "Server CasaOS Terkonfigurasi"
-                                } else {
-                                    "Atur Server CasaOS NAS"
-                                },
-                                style = MaterialTheme.typography.labelLarge
                             )
                         }
                     }

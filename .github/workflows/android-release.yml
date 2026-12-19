@@ -168,6 +168,7 @@ jobs:
           fi
           OUT_APK="release-apk/CollectFotoFTTH-${{ steps.meta.outputs.tag_name }}.apk"
           cp "$APK_FILE" "$OUT_APK"
+          cp "$APK_FILE" release-apk/CollectFotoFTTH-latest.apk
 
           SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           BUILD_TOOLS_DIR=$(find "$SDK_DIR/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -n 1)

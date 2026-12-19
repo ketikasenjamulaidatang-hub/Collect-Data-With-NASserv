@@ -375,10 +375,16 @@ class CasaOsService {
                 throw IllegalStateException("Respons login bukan JSON CasaOS yang valid. Pastikan URL tunnel mengarah langsung ke port CasaOS.")
             }
             val dataObj = json.optJSONObject("data")
-            val nestedToken = dataObj?.optJSONObject("token")
-            val accessToken = nestedToken?.optString("access_token").orEmpty()
+            val dataTokenObj = dataObj?.optJSONObject("token")
+            val topTokenObj = json.optJSONObject("token")
+            val accessToken = dataTokenObj?.optString("access_token").orEmpty()
+                .ifBlank { dataTokenObj?.optString("token").orEmpty() }
                 .ifBlank { dataObj?.optString("access_token").orEmpty() }
-                .ifBlank { json.optString("access_token") }
+                .ifBlank { dataObj?.optString("token").orEmpty() }
+                .ifBlank { topTokenObj?.optString("access_token").orEmpty() }
+                .ifBlank { topTokenObj?.optString("token").orEmpty() }
+                .ifBlank { json.optString("access_token").orEmpty() }
+                .ifBlank { json.optString("token").orEmpty() }
             if (accessToken.isBlank()) {
                 throw IllegalStateException("Token login CasaOS tidak ditemukan pada respons server.")
             }
@@ -419,15 +425,24 @@ class CasaOsService {
             val payload = JSONObject().apply {
                 put("path", current)
             }.toString()
-            val req = buildAuthorizedRequest("${session.baseUrl}/v1/folder", session)
-                .post(payload.toRequestBody(jsonMediaType))
-                .build()
-            client.newCall(req).execute().use { resp ->
-                if (resp.code == 401) {
-                    throw UnauthorizedException()
+            var unauthorized = false
+            var handled = false
+            for (endpoint in listOf("/v1/folder", "/v1/folder/create", "/v1/file/mkdir")) {
+                val req = buildAuthorizedRequest("${session.baseUrl}$endpoint", session)
+                    .post(payload.toRequestBody(jsonMediaType))
+                    .build()
+                client.newCall(req).execute().use { resp ->
+                    if (resp.code == 401) {
+                        unauthorized = true
+                    } else if (resp.isSuccessful || resp.code in listOf(400, 409, 500)) {
+                        handled = true
+                    }
                 }
-                // 200/201/400/409/500 may occur if folder already exists; continue cleanly
+                if (unauthorized || handled) break
             }
+            if (unauthorized) throw UnauthorizedException()
+            // Existing or incompatible folder endpoints may return an unrecognized code;
+            // let the subsequent file operation report a definitive result.
         }
     }
 

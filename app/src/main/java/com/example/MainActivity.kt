@@ -128,70 +128,18 @@ fun FtthAppRoot(
     val scope = rememberCoroutineScope()
     val sessionUsername by AppPreferences.observeSessionUsername(context)
         .collectAsStateWithLifecycle(initialValue = null)
-    val savedCasaOsConfig by AppPreferences.observeCasaOsConfig(context)
-        .collectAsStateWithLifecycle(initialValue = CasaOsConfig())
-
-    var showAuthCasaDialog by remember { mutableStateOf(false) }
-    var authCasaStatus by remember { mutableStateOf<String?>(null) }
-    var isTestingAuthCasa by remember { mutableStateOf(false) }
-
     val activeUsername = sessionUsername
     if (activeUsername.isNullOrBlank()) {
         AuthScreen(
             store = store,
-            casaOsConfig = savedCasaOsConfig,
             themePreference = themePreference,
             onSelectThemePreference = onSelectThemePreference,
-            onOpenCasaOsSetup = {
-                authCasaStatus = null
-                showAuthCasaDialog = true
-            },
             onLoginSuccess = { profile ->
                 scope.launch {
                     AppPreferences.setSessionUsername(context, profile.userId)
                 }
             }
         )
-        if (showAuthCasaDialog) {
-            CasaOsConnectionDialog(
-                initialConfig = savedCasaOsConfig,
-                casaOsService = casaOsService,
-                isBusy = isTestingAuthCasa,
-                statusText = authCasaStatus,
-                onDismiss = { showAuthCasaDialog = false },
-                onSaveAndTest = { newConfig ->
-                    scope.launch {
-                        isTestingAuthCasa = true
-                        authCasaStatus = null
-                        try {
-                            val cleanUrl = casaOsService.normalizeAndValidateBaseUrl(newConfig.serverUrl)
-                            val cleanRoot = casaOsService.normalizeRootPath(newConfig.rootPath)
-                            val cleaned = newConfig.copy(
-                                serverUrl = cleanUrl,
-                                username = newConfig.username.trim(),
-                                rootPath = cleanRoot
-                            )
-                            AppPreferences.setCasaOsConfig(context, cleaned)
-                            val res = casaOsService.verifyConnection(cleaned)
-                            res.onSuccess { msg ->
-                                authCasaStatus = "✓ $msg"
-                                casaOsService.downloadJsonConfig(
-                                    config = cleaned,
-                                    subFolderSegments = listOf(CasaOsService.CONFIG_FOLDER_NAME),
-                                    fileName = CasaOsService.CONFIG_FILE_NAME
-                                ).onSuccess { raw -> store.applySharedConfigJson(raw) }
-                            }.onFailure { err ->
-                                authCasaStatus = "Gagal: ${err.localizedMessage}"
-                            }
-                        } catch (e: Exception) {
-                            authCasaStatus = "Gagal: ${e.localizedMessage}"
-                        } finally {
-                            isTestingAuthCasa = false
-                        }
-                    }
-                }
-            )
-        }
     } else {
         key(activeUsername) {
             AuthenticatedFtthShell(
