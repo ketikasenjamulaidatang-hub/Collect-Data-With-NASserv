@@ -1,0 +1,184 @@
+{
+  "entities": {
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Explicit admin privilege document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "grantedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "SeatSlot": {
+      "title": "SeatSlot",
+      "description": "Fixed 13-seat capacity slot (1..13) enforcing 1 Admin + 12 Teknisi.",
+      "type": "object",
+      "properties": {
+        "seatNumber": { "type": "string", "enum": ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13"] },
+        "uid": { "type": "string" },
+        "fullName": { "type": "string" },
+        "email": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["seatNumber", "uid", "fullName", "email", "createdAt"]
+    },
+    "TechnicianProfile": {
+      "title": "TechnicianProfile",
+      "description": "Private technician registration profile tied to Google Sign-In.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "fullName": { "type": "string" },
+        "techCode": { "type": "string" },
+        "phone": { "type": "string" },
+        "team": { "type": "string" },
+        "seatNumber": { "type": "string" },
+        "role": { "type": "string", "enum": ["TEKNISI", "ADMIN"] },
+        "active": { "type": "boolean" },
+        "driveAccessGranted": { "type": "boolean" },
+        "driveFolderUrl": { "type": "string" },
+        "lastLoginText": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "email", "fullName", "techCode", "phone", "team", "seatNumber", "role", "active", "createdAt", "updatedAt"]
+    },
+    "RosterEntry": {
+      "title": "RosterEntry",
+      "description": "Non-PII technician name entry for the active technician dropdown.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "team": { "type": "string" },
+        "active": { "type": "boolean" },
+        "linkedUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "team", "active", "createdAt", "updatedAt"]
+    },
+    "AppSettings": {
+      "title": "AppSettings",
+      "description": "Global application and Admin Google Drive folder settings.",
+      "type": "object",
+      "properties": {
+        "appTitle": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "driveRootFolderName": { "type": "string" },
+        "driveParentFolderId": { "type": "string" },
+        "maxUsers": { "type": "integer" },
+        "requireSelfieCheckIn": { "type": "boolean" },
+        "updatedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["appTitle", "subtitle", "driveRootFolderName", "driveParentFolderId", "maxUsers", "requireSelfieCheckIn", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "PhotoCategory": {
+      "title": "PhotoCategory",
+      "description": "Admin-configurable FTTH photo category (Tiang, ODP, ODC, OTB, OTDR, etc.).",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "title": { "type": "string" },
+        "driveFolderName": { "type": "string" },
+        "requiresAssetId": { "type": "boolean" },
+        "assetIdLabel": { "type": "string" },
+        "sortOrder": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "items": { "type": "array" },
+        "itemDescriptions": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "title", "driveFolderName", "requiresAssetId", "assetIdLabel", "sortOrder", "active", "items", "createdAt", "updatedAt"]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Daily technician selfie check-in record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "technicianName": { "type": "string" },
+        "googleEmail": { "type": "string" },
+        "workLocation": { "type": "string" },
+        "dateKey": { "type": "string" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "driveFileId": { "type": "string" },
+        "driveFolderPath": { "type": "string" },
+        "driveWebLink": { "type": "string" },
+        "localPath": { "type": "string" },
+        "uploadStatus": { "type": "string", "enum": ["PENDING", "UPLOADED", "FAILED"] },
+        "capturedAtText": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "technicianName", "googleEmail", "workLocation", "dateKey", "latitude", "longitude", "driveFolderPath", "localPath", "uploadStatus", "capturedAtText", "createdAt", "updatedAt"]
+    },
+    "PhotoRecord": {
+      "title": "PhotoRecord",
+      "description": "Captured FTTH field photo metadata and Google Drive upload status.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "technicianName": { "type": "string" },
+        "googleEmail": { "type": "string" },
+        "workLocation": { "type": "string" },
+        "categoryCode": { "type": "string" },
+        "categoryTitle": { "type": "string" },
+        "assetId": { "type": "string" },
+        "itemTitle": { "type": "string" },
+        "driveFolderPath": { "type": "string" },
+        "driveFileId": { "type": "string" },
+        "driveWebLink": { "type": "string" },
+        "localPath": { "type": "string" },
+        "uploadStatus": { "type": "string", "enum": ["PENDING", "UPLOADED", "FAILED"] },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "capturedAtText": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "technicianName", "googleEmail", "workLocation", "categoryCode", "categoryTitle", "assetId", "itemTitle", "driveFolderPath", "localPath", "uploadStatus", "latitude", "longitude", "capturedAtText", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Admin privilege markers."
+    },
+    "/seats/{seatNumber}": {
+      "schema": { "$ref": "#/entities/SeatSlot" },
+      "description": "Strict 13-user slot registry (1..13)."
+    },
+    "/technicians/{uid}": {
+      "schema": { "$ref": "#/entities/TechnicianProfile" },
+      "description": "Technician registration records."
+    },
+    "/roster_names/{entryId}": {
+      "schema": { "$ref": "#/entities/RosterEntry" },
+      "description": "Non-PII dropdown roster of active technicians."
+    },
+    "/app_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/AppSettings" },
+      "description": "Admin global app & Google Drive settings."
+    },
+    "/photo_categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/PhotoCategory" },
+      "description": "Admin-managed FTTH photo categories and checklist items."
+    },
+    "/users/{userId}/attendance/{dateKey}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "Daily selfie attendance records per technician."
+    },
+    "/users/{userId}/photo_records/{recordId}": {
+      "schema": { "$ref": "#/entities/PhotoRecord" },
+      "description": "FTTH photo capture & Drive upload records per technician."
+    }
+  }
+}

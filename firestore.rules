@@ -1,0 +1,314 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSeatId(seatId) {
+      return seatId in ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13'];
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() &&
+        request.auth.token.email == 'ketikasenjamulaidatang@gmail.com' &&
+        request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isSignedIn() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidAdminRole(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+             data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidSeatSlot(data, seatId) {
+      return isValidSeatId(seatId) &&
+             data.seatNumber == seatId &&
+             data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 80 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidTechnicianProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+             data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 80 &&
+             data.techCode is string && data.techCode.size() >= 1 && data.techCode.size() <= 32 &&
+             data.phone is string && data.phone.size() <= 32 &&
+             data.team is string && data.team.size() >= 1 && data.team.size() <= 64 &&
+             data.seatNumber is string && isValidSeatId(data.seatNumber) &&
+             data.role in ['TEKNISI', 'ADMIN'] &&
+             data.active is bool &&
+             (!('driveAccessGranted' in data) || data.driveAccessGranted is bool) &&
+             (!('driveFolderUrl' in data) || (data.driveFolderUrl is string && data.driveFolderUrl.size() <= 240)) &&
+             (!('lastLoginText' in data) || (data.lastLoginText is string && data.lastLoginText.size() <= 64)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidRosterEntry(data) {
+      return data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+             data.team is string && data.team.size() >= 1 && data.team.size() <= 64 &&
+             data.active is bool &&
+             (!('linkedUid' in data) || (data.linkedUid is string && data.linkedUid.size() <= 128)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAppSettings(data) {
+      return data.appTitle is string && data.appTitle.size() >= 1 && data.appTitle.size() <= 60 &&
+             data.subtitle is string && data.subtitle.size() <= 60 &&
+             data.driveRootFolderName is string && data.driveRootFolderName.size() >= 1 && data.driveRootFolderName.size() <= 100 &&
+             data.driveParentFolderId is string && data.driveParentFolderId.size() <= 128 &&
+             data.maxUsers is int && data.maxUsers >= 1 && data.maxUsers <= 13 &&
+             data.requireSelfieCheckIn is bool &&
+             data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPhotoCategory(data) {
+      return data.code is string && data.code.size() >= 1 && data.code.size() <= 10 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 60 &&
+             data.driveFolderName is string && data.driveFolderName.size() >= 1 && data.driveFolderName.size() <= 80 &&
+             data.requiresAssetId is bool &&
+             data.assetIdLabel is string && data.assetIdLabel.size() <= 40 &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 999 &&
+             data.active is bool &&
+             data.items is list && data.items.size() <= 30 &&
+             (data.items.size() == 0 || (data.items[0] is string && data.items[0].size() <= 80)) &&
+             (!('itemDescriptions' in data) || (data.itemDescriptions is map && data.itemDescriptions.size() <= 30)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAttendanceRecord(data, userId) {
+      return data.userId == userId &&
+             data.technicianName is string && data.technicianName.size() >= 2 && data.technicianName.size() <= 80 &&
+             data.googleEmail is string && data.googleEmail.size() >= 3 && data.googleEmail.size() <= 160 &&
+             data.workLocation is string && data.workLocation.size() <= 160 &&
+             data.dateKey is string && data.dateKey.size() == 10 &&
+             data.latitude is number && data.longitude is number &&
+             (!('driveFileId' in data) || (data.driveFileId is string && data.driveFileId.size() <= 128)) &&
+             data.driveFolderPath is string && data.driveFolderPath.size() <= 240 &&
+             (!('driveWebLink' in data) || (data.driveWebLink is string && data.driveWebLink.size() <= 300)) &&
+             data.localPath is string && data.localPath.size() <= 300 &&
+             data.uploadStatus in ['PENDING', 'UPLOADED', 'FAILED'] &&
+             data.capturedAtText is string && data.capturedAtText.size() >= 4 && data.capturedAtText.size() <= 64 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPhotoRecord(data, userId) {
+      return data.userId == userId &&
+             data.technicianName is string && data.technicianName.size() >= 2 && data.technicianName.size() <= 80 &&
+             data.googleEmail is string && data.googleEmail.size() >= 3 && data.googleEmail.size() <= 160 &&
+             data.workLocation is string && data.workLocation.size() <= 160 &&
+             data.categoryCode is string && data.categoryCode.size() >= 1 && data.categoryCode.size() <= 10 &&
+             data.categoryTitle is string && data.categoryTitle.size() >= 1 && data.categoryTitle.size() <= 60 &&
+             data.assetId is string && data.assetId.size() <= 64 &&
+             data.itemTitle is string && data.itemTitle.size() >= 1 && data.itemTitle.size() <= 80 &&
+             data.driveFolderPath is string && data.driveFolderPath.size() <= 240 &&
+             (!('driveFileId' in data) || (data.driveFileId is string && data.driveFileId.size() <= 128)) &&
+             (!('driveWebLink' in data) || (data.driveWebLink is string && data.driveWebLink.size() <= 300)) &&
+             data.localPath is string && data.localPath.size() <= 300 &&
+             data.uploadStatus in ['PENDING', 'UPLOADED', 'FAILED'] &&
+             data.latitude is number && data.longitude is number &&
+             data.capturedAtText is string && data.capturedAtText.size() >= 4 && data.capturedAtText.size() <= 64 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(uid) &&
+                       incoming().uid == uid &&
+                       incoming().keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt']) &&
+                       incoming().keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt']) &&
+                       isValidAdminRole(incoming());
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    // Strict 13-user seat registry (1 Admin + 12 Teknisi: slots 1..13)
+    match /seats/{seatNumber} {
+      allow get: if isSignedIn() && isValidSeatId(seatNumber) && (resource.data.uid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || resource.data.uid == request.auth.uid);
+
+      allow create: if isSignedIn() && isValidSeatId(seatNumber) &&
+                       !exists(/databases/$(database)/documents/seats/$(seatNumber)) &&
+                       incoming().keys().hasAll(['seatNumber', 'uid', 'fullName', 'email', 'createdAt']) &&
+                       incoming().keys().hasOnly(['seatNumber', 'uid', 'fullName', 'email', 'createdAt']) &&
+                       isValidSeatSlot(incoming(), seatNumber) &&
+                       (isAdmin() || incoming().uid == request.auth.uid);
+
+      allow update: if false;
+      allow delete: if isAdmin() && isValidSeatId(seatNumber);
+    }
+
+    match /technicians/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() && isValidId(uid) &&
+                       request.auth.uid == uid &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'email', 'fullName', 'techCode', 'phone', 'team', 'seatNumber', 'role', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'email', 'fullName', 'techCode', 'phone', 'team', 'seatNumber', 'role', 'active', 'driveAccessGranted', 'driveFolderUrl', 'lastLoginText', 'createdAt', 'updatedAt']) &&
+                       isValidTechnicianProfile(incoming()) &&
+                       getAfter(/databases/$(database)/documents/seats/$(incoming().seatNumber)).data.uid == request.auth.uid &&
+                       (isAdmin() || (incoming().role == 'TEKNISI' && incoming().active == true));
+
+      allow update: if isSignedIn() && isValidId(uid) &&
+                       incoming().keys().hasOnly(['userId', 'email', 'fullName', 'techCode', 'phone', 'team', 'seatNumber', 'role', 'active', 'driveAccessGranted', 'driveFolderUrl', 'lastLoginText', 'createdAt', 'updatedAt']) &&
+                       isValidTechnicianProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().seatNumber == existing().seatNumber &&
+                       incoming().createdAt == existing().createdAt && (
+                         isAdmin() || (
+                           request.auth.uid == uid &&
+                           incoming().role == existing().role &&
+                           incoming().active == existing().active &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'techCode', 'phone', 'team', 'lastLoginText', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    match /roster_names/{entryId} {
+      allow get: if isSignedIn() && isValidId(entryId);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.active == true);
+
+      allow create: if isSignedIn() && isValidId(entryId) &&
+                       incoming().keys().hasAll(['name', 'team', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'team', 'active', 'linkedUid', 'createdAt', 'updatedAt']) &&
+                       isValidRosterEntry(incoming()) &&
+                       (isAdmin() || (entryId == request.auth.uid && incoming().linkedUid == request.auth.uid && incoming().active == true));
+
+      allow update: if isSignedIn() && isValidId(entryId) &&
+                       isValidRosterEntry(incoming()) &&
+                       incoming().createdAt == existing().createdAt && (
+                         isAdmin() || (
+                           entryId == request.auth.uid &&
+                           existing().linkedUid == request.auth.uid &&
+                           incoming().linkedUid == existing().linkedUid &&
+                           incoming().active == existing().active &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'team', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isAdmin() && isValidId(entryId);
+    }
+
+    match /app_settings/{settingId} {
+      allow get: if isSignedIn() && isValidId(settingId);
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() && isValidId(settingId) &&
+                       incoming().keys().hasAll(['appTitle', 'subtitle', 'driveRootFolderName', 'driveParentFolderId', 'maxUsers', 'requireSelfieCheckIn', 'updatedBy', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['appTitle', 'subtitle', 'driveRootFolderName', 'driveParentFolderId', 'maxUsers', 'requireSelfieCheckIn', 'updatedBy', 'createdAt', 'updatedAt']) &&
+                       isValidAppSettings(incoming());
+
+      allow update: if isAdmin() && isValidId(settingId) &&
+                       isValidAppSettings(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['appTitle', 'subtitle', 'driveRootFolderName', 'driveParentFolderId', 'maxUsers', 'requireSelfieCheckIn', 'updatedBy', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(settingId);
+    }
+
+    match /photo_categories/{categoryId} {
+      allow get: if isSignedIn() && isValidId(categoryId);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.active == true);
+
+      allow create: if isAdmin() && isValidId(categoryId) &&
+                       incoming().keys().hasAll(['code', 'title', 'driveFolderName', 'requiresAssetId', 'assetIdLabel', 'sortOrder', 'active', 'items', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['code', 'title', 'driveFolderName', 'requiresAssetId', 'assetIdLabel', 'sortOrder', 'active', 'items', 'itemDescriptions', 'createdAt', 'updatedAt']) &&
+                       isValidPhotoCategory(incoming());
+
+      allow update: if isAdmin() && isValidId(categoryId) &&
+                       incoming().keys().hasOnly(['code', 'title', 'driveFolderName', 'requiresAssetId', 'assetIdLabel', 'sortOrder', 'active', 'items', 'itemDescriptions', 'createdAt', 'updatedAt']) &&
+                       isValidPhotoCategory(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['code', 'title', 'driveFolderName', 'requiresAssetId', 'assetIdLabel', 'sortOrder', 'active', 'items', 'itemDescriptions', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(categoryId);
+    }
+
+    match /users/{userId}/attendance/{dateKey} {
+      allow get: if isSignedIn() && isValidId(userId) && isValidId(dateKey) && (request.auth.uid == userId || isAdmin());
+      allow list: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+
+      allow create: if isSignedIn() && isValidId(userId) && isValidId(dateKey) &&
+                       request.auth.uid == userId &&
+                       incoming().keys().hasAll(['userId', 'technicianName', 'googleEmail', 'workLocation', 'dateKey', 'latitude', 'longitude', 'driveFolderPath', 'localPath', 'uploadStatus', 'capturedAtText', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'technicianName', 'googleEmail', 'workLocation', 'dateKey', 'latitude', 'longitude', 'driveFileId', 'driveFolderPath', 'driveWebLink', 'localPath', 'uploadStatus', 'capturedAtText', 'createdAt', 'updatedAt']) &&
+                       isValidAttendanceRecord(incoming(), userId);
+
+      allow update: if isSignedIn() && isValidId(userId) && isValidId(dateKey) &&
+                       isValidAttendanceRecord(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().dateKey == existing().dateKey &&
+                       incoming().createdAt == existing().createdAt && (
+                         isAdmin() || (
+                           request.auth.uid == userId &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['driveFileId', 'driveFolderPath', 'driveWebLink', 'uploadStatus', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isAdmin() && isValidId(userId) && isValidId(dateKey);
+    }
+
+    match /users/{userId}/photo_records/{recordId} {
+      allow get: if isSignedIn() && isValidId(userId) && isValidId(recordId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+
+      allow create: if isSignedIn() && isValidId(userId) && isValidId(recordId) &&
+                       request.auth.uid == userId &&
+                       incoming().keys().hasAll(['userId', 'technicianName', 'googleEmail', 'workLocation', 'categoryCode', 'categoryTitle', 'assetId', 'itemTitle', 'driveFolderPath', 'localPath', 'uploadStatus', 'latitude', 'longitude', 'capturedAtText', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'technicianName', 'googleEmail', 'workLocation', 'categoryCode', 'categoryTitle', 'assetId', 'itemTitle', 'driveFolderPath', 'driveFileId', 'driveWebLink', 'localPath', 'uploadStatus', 'latitude', 'longitude', 'capturedAtText', 'createdAt', 'updatedAt']) &&
+                       isValidPhotoRecord(incoming(), userId);
+
+      allow update: if isSignedIn() && isValidId(userId) && isValidId(recordId) &&
+                       isValidPhotoRecord(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt && (
+                         isAdmin() || (
+                           request.auth.uid == userId &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['driveFileId', 'driveFolderPath', 'driveWebLink', 'uploadStatus', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(userId) && isValidId(recordId) && (request.auth.uid == userId || isAdmin());
+    }
+  }
+}

@@ -1,0 +1,219 @@
+name: Build & Release FTTH APK
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: Build & Publish APK Release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Configure Android SDK, Licenses & Platform 36.1
+        run: |
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+          mkdir -p "$SDK_DIR/licenses"
+          printf "\n24333f8a63b6825ea9c5514f83c2829b004d1fee\n8933bad161af4178b1185d1a37fbf41ea5269c55\nd56f5187479451eabf01fb78af6dfcb131a6481e\n" > "$SDK_DIR/licenses/android-sdk-license"
+          printf "\n84831b9409646a918e30573bab4c9c91346d8abd\n" > "$SDK_DIR/licenses/android-sdk-preview-license"
+          printf "\n33b6a2b64607f11b759f320ef9dff4ae5c47d97a\n" > "$SDK_DIR/licenses/google-gdk-license"
+          printf "\n859f317696f67ef3d7f30a50a5560e7834b43903\n" > "$SDK_DIR/licenses/android-sdk-arm-dbt-license"
+          SDKMANAGER=$(find "$SDK_DIR/cmdline-tools" -type f -name "sdkmanager" 2>/dev/null | sort -V | tail -n 1)
+          if [ -n "$SDKMANAGER" ] && [ -x "$SDKMANAGER" ]; then
+            echo "Using sdkmanager: $SDKMANAGER"
+            (yes || true) | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses || true
+            "$SDKMANAGER" --sdk_root="$SDK_DIR" "platforms;android-36.1" "build-tools;36.0.0" "platform-tools" || true
+          fi
+
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Prepare version metadata
+        id: meta
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG_NAME="${GITHUB_REF_NAME}"
+            VERSION_NAME="${TAG_NAME#v}"
+          else
+            VERSION_NAME="1.0.${GITHUB_RUN_NUMBER}"
+            TAG_NAME="v${VERSION_NAME}"
+          fi
+          echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_code=$((100000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare Firebase config, keystore and environment
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ ! -f .env ]; then
+            touch .env
+          fi
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          elif [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
+          fi
+
+          if [ ! -f app/google-services.json ]; then
+            {
+              echo "### File app/google-services.json Belum Ada di GitHub"
+              echo "AI Studio biasanya tidak ikut mendorong \`app/google-services.json\` ke GitHub. Agar Login Google, Drive, dan Firebase berjalan lancar:"
+              echo "1. Unduh \`app/google-services.json\` dari file explorer AI Studio lalu unggah ke folder \`app/\` di GitHub, **ATAU**"
+              echo "2. Buka **Settings -> Secrets and variables -> Actions -> New repository secret**, buat secret bernama \`GOOGLE_SERVICES_JSON\` dan tempel isi \`app/google-services.json\` ke dalamnya (cukup 1x saja)."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+          KEYSTORE_SOURCE=""
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > my-upload-key.jks
+            echo "KEYSTORE_PATH=${GITHUB_WORKSPACE}/my-upload-key.jks" >> "$GITHUB_ENV"
+            echo "SIGN_STORE_PASS=${STORE_PASSWORD}" >> "$GITHUB_ENV"
+            echo "SIGN_KEY_PASS=${KEY_PASSWORD}" >> "$GITHUB_ENV"
+            KEYSTORE_SOURCE="release secret (my-upload-key.jks)"
+          else
+            if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+              echo "$DEBUG_KEYSTORE_BASE64" | base64 --decode > debug.keystore
+              KEYSTORE_SOURCE="DEBUG_KEYSTORE_BASE64 secret (Release APK)"
+            elif [ -f debug.keystore.base64 ]; then
+              base64 --decode debug.keystore.base64 > debug.keystore
+              KEYSTORE_SOURCE="repo debug.keystore.base64 (Release APK)"
+            else
+              keytool -genkey -v -keystore debug.keystore -storepass android \
+                -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
+                -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+              KEYSTORE_SOURCE="generated fallback keystore (Release APK, SHA-1 baru)"
+            fi
+            rm -f release-upload.jks
+            keytool -importkeystore \
+              -srckeystore debug.keystore -srcstorepass android -srcalias androiddebugkey \
+              -destkeystore release-upload.jks -deststorepass android -destalias upload -destkeypass android -noprompt
+            echo "KEYSTORE_PATH=${GITHUB_WORKSPACE}/release-upload.jks" >> "$GITHUB_ENV"
+            echo "SIGN_STORE_PASS=android" >> "$GITHUB_ENV"
+            echo "SIGN_KEY_PASS=android" >> "$GITHUB_ENV"
+          fi
+
+          ACTIVE_KS="${GITHUB_WORKSPACE}/my-upload-key.jks"
+          ACTIVE_PASS="$STORE_PASSWORD"
+          if [ -f release-upload.jks ]; then
+            ACTIVE_KS="${GITHUB_WORKSPACE}/release-upload.jks"
+            ACTIVE_PASS="android"
+          fi
+          KEY_SHA1=$(keytool -list -v -keystore "$ACTIVE_KS" -alias upload -storepass "$ACTIVE_PASS" 2>/dev/null | grep -m1 "SHA1:" | sed 's/.*SHA1:[[:space:]]*//')
+          {
+            echo "### Info Signing APK"
+            echo "- Sumber keystore: \`$KEYSTORE_SOURCE\`"
+            echo "- SHA-1 APK: \`$KEY_SHA1\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          sed -i 's/\r$//' gradlew
+          chmod +x gradlew
+
+      - name: Build APK
+        env:
+          APP_VERSION_CODE: ${{ steps.meta.outputs.version_code }}
+          APP_VERSION_NAME: ${{ steps.meta.outputs.version_name }}
+          STORE_PASSWORD: ${{ env.SIGN_STORE_PASS }}
+          KEY_PASSWORD: ${{ env.SIGN_KEY_PASS }}
+        run: |
+          mkdir -p release-apk
+          set -o pipefail
+          if ! ./gradlew assembleRelease \
+            --no-daemon \
+            --no-configuration-cache \
+            --console=plain \
+            -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" \
+            -Dorg.gradle.workers.max=2 2>&1 | tee gradle-build.log; then
+            {
+              echo "### Detail Error Build Gradle"
+              echo '```'
+              tail -n 80 gradle-build.log
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          APK_FILE=$(find app/build/outputs/apk/release -name "*.apk" ! -name "*-unsigned.apk" | head -n 1)
+          if [ -z "$APK_FILE" ] || [ ! -f "$APK_FILE" ]; then
+            echo "Signed APK file not found in app/build/outputs/apk/release!"
+            ls -la app/build/outputs/apk/release || true
+            exit 1
+          fi
+          OUT_APK="release-apk/CollectFotoFTTH-${{ steps.meta.outputs.tag_name }}.apk"
+          cp "$APK_FILE" "$OUT_APK"
+
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          BUILD_TOOLS_DIR=$(find "$SDK_DIR/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -n 1)
+          if [ -n "$BUILD_TOOLS_DIR" ] && [ -x "$BUILD_TOOLS_DIR/apksigner" ] && [ -x "$BUILD_TOOLS_DIR/zipalign" ]; then
+            if "$BUILD_TOOLS_DIR/zipalign" --help 2>&1 | grep -q -- "-P"; then
+              if ! "$BUILD_TOOLS_DIR/zipalign" -c -P 16 4 "$OUT_APK"; then
+                "$BUILD_TOOLS_DIR/zipalign" -f -P 16 4 "$OUT_APK" "${OUT_APK}.aligned"
+                mv "${OUT_APK}.aligned" "$OUT_APK"
+                "$BUILD_TOOLS_DIR/apksigner" sign \
+                  --ks "$KEYSTORE_PATH" \
+                  --ks-key-alias upload \
+                  --ks-pass "pass:$SIGN_STORE_PASS" \
+                  --key-pass "pass:$SIGN_KEY_PASS" \
+                  --v2-signing-enabled true \
+                  --v3-signing-enabled true \
+                  "$OUT_APK"
+              fi
+              "$BUILD_TOOLS_DIR/zipalign" -c -P 16 4 "$OUT_APK"
+            else
+              "$BUILD_TOOLS_DIR/zipalign" -c 4 "$OUT_APK"
+            fi
+            "$BUILD_TOOLS_DIR/apksigner" verify --verbose --print-certs "$OUT_APK" | tee apksigner-verify.log
+            {
+              echo "### Verifikasi APK Final"
+              echo "- Version Code: \`${{ steps.meta.outputs.version_code }}\` (\`${{ steps.meta.outputs.version_name }}\`)"
+              echo '```'
+              grep -E 'Verified using|SHA-1|SHA-256' apksigner-verify.log || cat apksigner-verify.log
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          ls -lh release-apk/
+
+      - name: Upload APK Workflow Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CollectFotoFTTH-${{ steps.meta.outputs.tag_name }}
+          path: release-apk/*.apk
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: ${{ steps.meta.outputs.tag_name }}
+          name: "Collect Foto FTTH ${{ steps.meta.outputs.tag_name }}"
+          body: |
+            Rilis otomatis **Collect Foto FTTH** versi **${{ steps.meta.outputs.version_name }}** (build #${{ steps.meta.outputs.version_code }}).
+            Silakan unduh file `.apk` di bagian **Assets** di bawah untuk menginstal atau memperbarui aplikasi di HP teknisi.
+          files: release-apk/*.apk
+          generate_release_notes: true
+          make_latest: true

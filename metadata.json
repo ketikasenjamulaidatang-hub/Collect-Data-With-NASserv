@@ -1,0 +1,6 @@
+{
+  "name": "Collect Foto FTTH",
+  "description": "Aplikasi pengumpulan foto dokumentasi proyek FTTH (Tiang, ODP, ODC, OTB, OTDR) by Mas Jarot v1 dengan timestamp GPS otomatis, sinkronisasi Google Drive, dan panel admin.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
