@@ -12,6 +12,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: ftth-apk-release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build-and-release:
     name: Build & Publish APK Release
@@ -42,6 +46,8 @@ jobs:
             echo "Using sdkmanager: $SDKMANAGER"
             (yes || true) | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses || true
             "$SDKMANAGER" --sdk_root="$SDK_DIR" "platforms;android-36.1" "build-tools;36.0.0" "platform-tools" || true
+          else
+            echo "::warning::sdkmanager not found under $SDK_DIR/cmdline-tools"
           fi
 
       - name: Set up Gradle cache
@@ -61,7 +67,7 @@ jobs:
           echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
           echo "version_code=$((100000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_OUTPUT"
 
-      - name: Prepare Firebase config, keystore and environment
+      - name: Prepare environment, optional Firebase config & signing keystore
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
@@ -73,41 +79,38 @@ jobs:
           if [ ! -f .env ]; then
             touch .env
           fi
+
+          # Optional google-services.json: app runs 100% on CasaOS NAS, so missing file must NOT fail the build.
           if [ -n "$GOOGLE_SERVICES_JSON" ]; then
             printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
           elif [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
-            echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
+            printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '\r\n ' | base64 --decode > app/google-services.json
           fi
 
           if [ ! -f app/google-services.json ]; then
-            {
-              echo "### File app/google-services.json Belum Ada di GitHub"
-              echo "AI Studio biasanya tidak ikut mendorong \`app/google-services.json\` ke GitHub. Agar Login Google, Drive, dan Firebase berjalan lancar:"
-              echo "1. Unduh \`app/google-services.json\` dari file explorer AI Studio lalu unggah ke folder \`app/\` di GitHub, **ATAU**"
-              echo "2. Buka **Settings -> Secrets and variables -> Actions -> New repository secret**, buat secret bernama \`GOOGLE_SERVICES_JSON\` dan tempel isi \`app/google-services.json\` ke dalamnya (cukup 1x saja)."
-            } >> "$GITHUB_STEP_SUMMARY"
-            exit 1
+            echo "### Info Konfigurasi" >> "$GITHUB_STEP_SUMMARY"
+            echo "- \`app/google-services.json\` tidak ada — build tetap dilanjutkan (mode CasaOS NAS tidak membutuhkan Firebase)." >> "$GITHUB_STEP_SUMMARY"
           fi
 
           KEYSTORE_SOURCE=""
           if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
-            echo "$KEYSTORE_BASE64" | base64 --decode > my-upload-key.jks
+            printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > my-upload-key.jks
             echo "KEYSTORE_PATH=${GITHUB_WORKSPACE}/my-upload-key.jks" >> "$GITHUB_ENV"
             echo "SIGN_STORE_PASS=${STORE_PASSWORD}" >> "$GITHUB_ENV"
             echo "SIGN_KEY_PASS=${KEY_PASSWORD}" >> "$GITHUB_ENV"
             KEYSTORE_SOURCE="release secret (my-upload-key.jks)"
           else
             if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
-              echo "$DEBUG_KEYSTORE_BASE64" | base64 --decode > debug.keystore
+              printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > debug.keystore
               KEYSTORE_SOURCE="DEBUG_KEYSTORE_BASE64 secret (Release APK)"
             elif [ -f debug.keystore.base64 ]; then
-              base64 --decode debug.keystore.base64 > debug.keystore
+              tr -d '\r\n ' < debug.keystore.base64 | base64 --decode > debug.keystore
               KEYSTORE_SOURCE="repo debug.keystore.base64 (Release APK)"
             else
               keytool -genkey -v -keystore debug.keystore -storepass android \
                 -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
                 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-              KEYSTORE_SOURCE="generated fallback keystore (Release APK, SHA-1 baru)"
+              KEYSTORE_SOURCE="generated fallback keystore (Release APK)"
             fi
             rm -f release-upload.jks
             keytool -importkeystore \
@@ -152,7 +155,7 @@ jobs:
             {
               echo "### Detail Error Build Gradle"
               echo '```'
-              tail -n 80 gradle-build.log
+              tail -n 100 gradle-build.log
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
             exit 1
@@ -212,8 +215,8 @@ jobs:
           tag_name: ${{ steps.meta.outputs.tag_name }}
           name: "Collect Foto FTTH ${{ steps.meta.outputs.tag_name }}"
           body: |
-            Rilis otomatis **Collect Foto FTTH** versi **${{ steps.meta.outputs.version_name }}** (build #${{ steps.meta.outputs.version_code }}).
+            Rilis otomatis **Collect Foto FTTH** (CasaOS NAS) versi **${{ steps.meta.outputs.version_name }}** (build #${{ steps.meta.outputs.version_code }}).
             Silakan unduh file `.apk` di bagian **Assets** di bawah untuk menginstal atau memperbarui aplikasi di HP teknisi.
           files: release-apk/*.apk
           generate_release_notes: true
-          make_latest: true
+          make_latest: "true"
